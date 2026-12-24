@@ -6,14 +6,16 @@ description: Drive WeChat on the user's jailbroken iPhone from the terminal thro
 # WeChat CLI (iOS)
 
 `wx` controls the user's own WeChat account on a jailbroken iPhone over SSH.
-Repo: `~/work/wechat-cli-ios`. Configuration: `~/.config/wxcli/config.json`.
-Cache (database snapshots, exports): `~/.cache/wxcli`.
+Repository: `wechat-cli-ios` (this checkout). Configuration:
+`~/.config/wxcli/config.json`. Cache (database snapshots, exports):
+`~/.cache/wxcli`.
 
 ## Preconditions
 
 - The phone must be reachable: `ssh iphone true`, unlocked, WeChat installed.
-- `wx` is installed in `~/venvs/frida` on this Mac:
-  `~/venvs/frida/bin/python -m wxcli ...`, or `wx ...` if the venv is active.
+- `wx` must be installed (`pip install -e .`). If it is not on `PATH`, run it
+  from the environment where you installed it (`python -m wxcli ...`), or use
+  the absolute path of that environment's `wx` binary.
 - Frida sending requires `frida-server` on the phone; UI flows require
   CatScript on `127.0.0.1:5000`.
 - If commands fail with "unable to attach", ask the user to unlock the phone
@@ -98,7 +100,7 @@ Run `wx caps` for the latest matrix.
 | Contacts count tiny | `wx sync --refresh` (needs `-shm`) |
 | CatScript unreachable | `ssh iphone 'launchctl list \| grep -i catscript'` |
 | Paste doesn't insert | iOS TCC paste grant; prefer Frida text send |
-| `wx: command not found` | use `~/venvs/frida/bin/python -m wxcli` |
+| `wx: command not found` | `python -m wxcli` from the environment where the package is installed |
 
 Do not modify router/network settings or device TCC without the user's explicit
 approval. Treat `~/.cache/wxcli` as private data; never commit or upload it.
