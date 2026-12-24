@@ -29,4 +29,4 @@ wx = "wxcli.cli:main"
 packages = ["wxcli"]
 
 [tool.setuptools.package-data]
-wxcli = ["agents/*.js", "agents/src/*.js", "ui_flows/*.py"]
+wxcli = ["wxagent.js", "agents/*.js", "agents/src/*.js", "ui_flows/*.py"]
