@@ -1,0 +1,224 @@
+"""Frida backend: call WeChat's own in-process APIs.
+
+Text messages go through ``MessageFunctionCallRegister`` — the same internal
+send path the app uses.  Voice uses the WeChatTweak manager already loaded on
+the target device (experimental; no SILK transcoding).  The agent is attached
+for one call and detached immediately; no long-lived hook is installed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import time
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from .device import Device, DeviceError
+
+
+class FridaBackendError(RuntimeError):
+    pass
+
+
+def _import_frida():
+    try:
+        import frida  # type: ignore
+        return frida
+    except ImportError as exc:
+        raise FridaBackendError(
+            "the `frida` Python package is required for the CLI backend; "
+            "install it with `pip install frida` (or set WXCLI_FRIDA_PYTHON)"
+        ) from exc
+
+
+class FridaBackend:
+    def __init__(self, cfg: Dict[str, Any], device: Device, store: Any = None):
+        self.cfg = cfg
+        self.device = device
+        self.store = store
+        self.agent_path = Path(__file__).with_name("wxagent.js")
+        self.state_path = Path(cfg["cache_dir"]).expanduser() / "state.json"
+
+    # ------------------------------------------------------------- process
+
+    def is_running(self) -> bool:
+        proc = self.device.ssh(
+            "ps aux | grep 'WeChat.app/WeChat' | grep -v grep | wc -l", check=False
+        )
+        try:
+            return int(proc.stdout.decode().strip() or "0") > 0
+        except ValueError:
+            return False
+
+    def ensure_running(self, launch: bool = True) -> None:
+        if self.is_running():
+            return
+        if not launch:
+            raise FridaBackendError("WeChat is not running")
+        self.device.ssh(
+            "uiopen --bundleid %s >/dev/null 2>&1" % self.cfg.get("wechat_bundle", "com.tencent.xin"),
+            check=False,
+        )
+        deadline = time.time() + 12
+        while time.time() < deadline:
+            if self.is_running():
+                # Give the process a moment to finish initialising.
+                time.sleep(1.2)
+                return
+            time.sleep(0.6)
+        raise FridaBackendError(
+            "WeChat did not start. Unlock the phone and open WeChat once, then retry."
+        )
+
+    def _attach(self):
+        frida = _import_frida()
+        device = frida.get_usb_device(timeout=6)
+
+        # Spawning WeChat can drop it into the account/login shell, so always
+        # launch normally and attach to the already-running process.  Users who
+        # explicitly need spawn can set allow_spawn in the config.
+        self.ensure_running()
+        session = None
+        last = None
+        for name in ("微信", "WeChat"):
+            try:
+                session = device.attach(name)
+                break
+            except Exception as exc:  # noqa: BLE001 - frida raises many types
+                last = exc
+                session = None
+        if session is None:
+            raise FridaBackendError(
+                "unable to attach to WeChat (%s). Unlock the phone, leave WeChat "
+                "in the foreground once, and retry; or use --via ui." % last
+            )
+
+        source = self.agent_path.read_text(encoding="utf-8")
+        script = session.create_script(source)
+        script.load()
+        return session, script, False
+
+    def _call(self, method: str, *args, timeout: float = 8.0) -> Any:
+        # The JS agent uses camelCase exports; keep the Python side readable.
+        js_names = {
+            "send_text": "sendText",
+            "send_voice": "sendVoice",
+            "can_call": "canCall",
+            "push_chat": "pushChat",
+        }
+        session = script = None
+        try:
+            session, script, spawned = self._attach()
+            fn = getattr(script.exports_sync, js_names.get(method, method), None)
+            if fn is None:
+                raise FridaBackendError("agent is missing export %s" % method)
+            deadline = time.time() + (10.0 if spawned else 0.0)
+            while True:
+                try:
+                    result = fn(*args)
+                    break
+                except Exception as exc:  # noqa: BLE001 - frida RPC errors
+                    if time.time() < deadline:
+                        time.sleep(0.8)
+                        continue
+                    raise FridaBackendError(str(exc)) from exc
+            if isinstance(result, dict) and result.get("ok") is False:
+                raise FridaBackendError(result.get("error") or "%s failed" % method)
+            return result
+        finally:
+            try:
+                if script is not None:
+                    script.unload()
+            except Exception:
+                pass
+            try:
+                if session is not None:
+                    session.detach()
+            except Exception:
+                pass
+
+    # -------------------------------------------------------------- limits
+
+    def _rate_limit(self) -> None:
+        try:
+            state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            state = {}
+        last = float(state.get("last_send") or 0)
+        min_interval = float(self.cfg.get("send_min_interval") or 0)
+        jitter = float(self.cfg.get("send_jitter") or 0)
+        wait = last + min_interval + random.random() * max(0.0, jitter) - time.time()
+        if wait > 0:
+            time.sleep(min(wait, 15.0))
+        state["last_send"] = time.time()
+        try:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        except OSError:
+            pass
+
+    # --------------------------------------------------------------- send
+
+    def ping(self) -> Dict[str, Any]:
+        return self._call("ping")
+
+    def send_text(self, username: str, text: str) -> Dict[str, Any]:
+        if not text:
+            raise FridaBackendError("text is empty")
+        self._rate_limit()
+        return self._call("send_text", username, text, 1)
+
+    def send_voice(self, username: str, local_file: str, duration: Optional[float] = None) -> Dict[str, Any]:
+        path = Path(local_file).expanduser()
+        if not path.is_file():
+            raise FridaBackendError("file not found: %s" % path)
+        if duration is None:
+            duration = self._probe_duration(path)
+        self._rate_limit()
+        store_paths = None
+        if self.store is not None:
+            try:
+                store_paths = self.store.get_paths()
+            except Exception:
+                store_paths = None
+        if store_paths is None:
+            store_paths = self.device.discover()
+        remote_dir = store_paths.user_dir + "/tmp"
+        self.device.ssh("mkdir -p %s" % remote_dir, check=False)
+        remote = "%s/wxcli_%d%s" % (remote_dir, int(time.time() * 1000), path.suffix or ".mp3")
+        self.device.push(str(path), remote)
+        self.device.ssh(
+            "chown mobile:mobile %s && chmod 644 %s" % (remote, remote), check=False
+        )
+        try:
+            return self._call("send_voice", username, remote, float(duration))
+        finally:
+            self.device.ssh("rm -f %s" % remote, check=False)
+
+    @staticmethod
+    def _probe_duration(path: Path) -> float:
+        import subprocess
+
+        try:
+            out = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            ).stdout.decode().strip()
+            return float(out)
+        except Exception:
+            return 1.0
+
+    # --------------------------------------------------------------- call
+
+    def can_call(self, username: str, video: bool = False) -> Dict[str, Any]:
+        return self._call("can_call", username, bool(video))
+
+    def call(self, username: str, video: bool = False, call_type: int = 0) -> Dict[str, Any]:
+        return self._call("call", username, bool(video), int(call_type))
+
+    def push_chat(self, username: str) -> Dict[str, Any]:
+        return self._call("push_chat", username)
