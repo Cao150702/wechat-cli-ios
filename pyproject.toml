@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A CLI for WeChat on a jailbroken iPhone: read chats, send text/voice/images/files, place calls."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [{ name = "Cao150702" }]
 keywords = ["wechat", "ios", "jailbreak", "cli", "automation"]
 classifiers = [
