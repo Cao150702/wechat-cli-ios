@@ -161,6 +161,10 @@ egress, no SIM), so bubbles stayed at “上传中/发送中断”. On a normal 
 the same picker flow should complete — treat it as unverified until you see it
 deliver.
 
+Not implemented: Moments, mini-programs, red packets/transfers, friend
+requests or friend management, group administration, and sticker sending.
+The raw databases are exposed through `wx raw` for further exploration.
+
 ## Risk and ethics
 
 This is unofficial automation against a personal account. WeChat can change
