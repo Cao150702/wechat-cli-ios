@@ -23,6 +23,9 @@ DEFAULTS: Dict[str, Any] = {
     "cache_dir": "~/.cache/wxcli",
     # Python interpreter that has the `frida` package. Empty = current Python.
     "frida_python": "",
+    # Frida endpoint when USB is unavailable, e.g. "192.168.1.20:27042".
+    # Empty = try USB, then ask the phone for its Wi-Fi IP.
+    "frida_host": "",
     # Directory inside a Files-visible app container used for arbitrary file
     # sending. See `wx setup files-dir`.
     "files_dir": "",
@@ -37,6 +40,7 @@ ENV_MAP = {
     "WXCLI_CACHE_DIR": "cache_dir",
     "WXCLI_BUNDLE": "wechat_bundle",
     "WXCLI_FRIDA_PYTHON": "frida_python",
+    "WXCLI_FRIDA_HOST": "frida_host",
     "WXCLI_FILES_DIR": "files_dir",
 }
 

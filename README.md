@@ -36,7 +36,8 @@ is not.
   Dopamine 3 rootless).
 - Python 3 in the jailbreak bootstrap (`/var/jb/usr/bin/python3`).
 - `frida-server` on the phone and the `frida` Python package on the host, for
-  text sending. (`wx` attaches over USB; the phone must be unlocked.)
+  text sending. `wx` attaches over USB and falls back to the phone's Wi-Fi IP
+  when USB is unavailable (the phone must be unlocked).
 - **CatScript Lite** (a jailbreak automation framework exposing a local HTTP
   API on `127.0.0.1:5000`) for UI automation. Any equivalent tool that can
   read the accessibility tree and inject touches works; `wxcli/ui_backend.py`
@@ -74,6 +75,7 @@ Then run `wx sync` once; it snapshots the database and builds a local index.
   "wechat_bundle": "com.tencent.xin",
   "cache_dir": "~/.cache/wxcli",
   "frida_python": "",
+  "frida_host": "",
   "files_dir": "/var/mobile/Containers/Data/Application/<APP-UUID>/Documents/wxcli",
   "files_folder": "wxcli",
   "send_min_interval": 1.5,
@@ -82,7 +84,11 @@ Then run `wx sync` once; it snapshots the database and builds a local index.
 ```
 
 Environment overrides: `WXCLI_HOST`, `WXCLI_CACHE_DIR`, `WXCLI_BUNDLE`,
-`WXCLI_FRIDA_PYTHON`, `WXCLI_FILES_DIR`.
+`WXCLI_FRIDA_PYTHON`, `WXCLI_FRIDA_HOST`, `WXCLI_FILES_DIR`.
+
+`frida_host` pins the Frida endpoint (for example
+`192.168.1.20:27042`); leave it empty to try USB first, then the LAN address
+that `wx` asks the phone for over SSH.
 
 `files_dir` is a folder inside an app whose Documents directory is visible in
 the iOS Files app (for example a file manager you installed). `wx send-file`

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -72,14 +73,59 @@ class FridaBackend:
             "WeChat did not start. Unlock the phone and open WeChat once, then retry."
         )
 
+    def _lan_endpoint(self) -> str:
+        """Return ``host:27042`` for the phone, deriving the IP over SSH."""
+        host = str(self.cfg.get("frida_host") or "").strip()
+        if not host:
+            ssh_host = str(self.cfg.get("host") or "").strip()
+            if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ssh_host):
+                host = ssh_host
+            else:
+                # iOS has no `ipconfig` in PATH; a UDP connect asks the routing
+                # table for the interface address without sending a packet.
+                code = (
+                    "import socket\n"
+                    "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+                    "try:\n"
+                    "    s.connect(('192.0.2.1', 80))\n"
+                    "except OSError:\n"
+                    "    pass\n"
+                    "print(s.getsockname()[0])\n"
+                )
+                out = self.device.py(code, check=False).strip().splitlines()
+                if out and out[0] and not out[0].startswith("0."):
+                    host = out[0].strip()
+        if not host:
+            raise FridaBackendError(
+                "could not determine the phone's LAN address; set frida_host "
+                "to <phone-ip>:27042 in the config"
+            )
+        return host if ":" in host else host + ":27042"
+
+    def _device(self, frida):
+        explicit = str(self.cfg.get("frida_host") or "").strip()
+        if explicit:
+            return frida.get_device_manager().add_remote_device(self._lan_endpoint())
+        try:
+            return frida.get_usb_device(timeout=6)
+        except Exception as usb_exc:  # noqa: BLE001 - frida raises many types
+            endpoint = self._lan_endpoint()
+            try:
+                return frida.get_device_manager().add_remote_device(endpoint)
+            except Exception as lan_exc:  # noqa: BLE001
+                raise FridaBackendError(
+                    "no Frida transport: USB failed (%s); LAN %s failed (%s)"
+                    % (usb_exc, endpoint, lan_exc)
+                ) from lan_exc
+
     def _attach(self):
         frida = _import_frida()
-        device = frida.get_usb_device(timeout=6)
 
         # Spawning WeChat can drop it into the account/login shell, so always
         # launch normally and attach to the already-running process.  Users who
         # explicitly need spawn can set allow_spawn in the config.
         self.ensure_running()
+        device = self._device(frida)
         session = None
         last = None
         for name in ("微信", "WeChat"):

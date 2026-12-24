@@ -52,12 +52,20 @@ python3 -m pip install 'frida>=17'
 frida-ps -U | head          # should list the phone's processes
 ```
 
-`wx` uses `frida.get_usb_device()` and attaches to the **already running**
-WeChat process. Spawning is deliberately disabled: a spawned WeChat can come
-up in the login shell instead of the logged-in app.
+`wx` prefers the USB device and attaches to the **already running** WeChat
+process. If USB is unavailable it asks the phone for its Wi-Fi address over SSH
+and connects to `frida-server` on port 27042; set `frida_host` to
+`<phone-ip>:27042` to pin that endpoint. Spawning is deliberately disabled: a
+spawned WeChat can come up in the login shell instead of the logged-in app.
 
 Keep the phone unlocked when sending. If attach fails, open WeChat once, then
 retry.
+
+> **Exposure warning:** starting `frida-server` on `0.0.0.0` gives anyone on the
+> same network code injection into every process on the phone. Use it only on a
+> trusted LAN, or bind it to `127.0.0.1` and forward the port over SSH
+> (`ssh -L 27042:127.0.0.1:27042 iphone`) with `frida_host` set to
+> `127.0.0.1:27042`. Stop it when you are done.
 
 ## 4. CatScript (for UI automation)
 
