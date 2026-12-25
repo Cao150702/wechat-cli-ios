@@ -165,3 +165,4 @@ Then ask Claude “用微信 CLI 看看最近的群消息” and the skill will 
 | `contacts` is far too small | The snapshot missed `-shm`. Run `wx sync --refresh` with the current version. |
 | UI flow opens the mini-program drawer | A swipe started too low. Flows now avoid pull-down; restart CatScript and keep WeChat on the chat list. |
 | `CatScript server is not reachable` | `launchctl list \| grep -i catscript`; start it or reinstall CatScript Lite. |
+| Phone stuck in **Safe Mode** | SpringBoard crashed (ElleKit `MobileSafety` flags it in `/var/mobile/.eksafemode`). Exit with `ssh iphone 'rm -f /var/mobile/.eksafemode; killall SpringBoard'`. If it recurs after UI automation, disable CatScript's SpringBoard hook and respring; see [CAPABILITIES.md](CAPABILITIES.md#ui-automation-and-springboard-safe-mode). |

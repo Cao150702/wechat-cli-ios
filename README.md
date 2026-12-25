@@ -161,6 +161,13 @@ egress, no SIM), so bubbles stayed at “上传中/发送中断”. On a normal 
 the same picker flow should complete — treat it as unverified until you see it
 deliver.
 
+UI automation has a device-stability cost: on the test iPhone, SpringBoard
+crashed twice inside BannerKit's accessibility markup path while CatScript was
+active, which put the phone into ElleKit safe mode. Reading and Frida sending
+are unaffected. See
+[docs/CAPABILITIES.md](docs/CAPABILITIES.md#ui-automation-and-springboard-safe-mode)
+for the recovery commands and how to disable the UI hook.
+
 Not implemented: Moments, mini-programs, red packets/transfers, friend
 requests or friend management, group administration, and sticker sending.
 The raw databases are exposed through `wx raw` for further exploration.

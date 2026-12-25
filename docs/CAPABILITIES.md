@@ -54,6 +54,27 @@ confirm. Placement is gated behind `--yes` because a real call rings another
 person. Capability checks return true for human contacts and false/nil for
 service accounts. The end-to-end ring was not tested.
 
+### UI automation and SpringBoard safe mode
+
+On this iOS 16.6 device, SpringBoard crashed twice with `SIGBUS` in
+`BannerKit -[BNContentViewControllerAccessibility _axMarkupBannerVC:]` while a
+notification banner was being presented and CatScript's accessibility
+infrastructure was running (one crash had `catscript.dylib` loaded in
+SpringBoard, the other had the CatScript daemon active). ElleKit's
+`MobileSafety` then wrote `/var/mobile/.eksafemode` and the phone booted into
+safe mode. Exiting safe mode is:
+
+```bash
+ssh iphone 'rm -f /var/mobile/.eksafemode; killall SpringBoard'
+```
+
+If it recurs, disable CatScript's SpringBoard hook
+(`/var/jb/usr/lib/TweakInject/catscript.plist` / `catscript.dylib`) and
+respring; re-enable it when you need photo/file/call UI flows. Reading and
+Frida text sending do not use accessibility and are unaffected. CatScript's
+daemon is respawned by its SpringBoard tweak, so killing the process alone does
+not disable it.
+
 ### Read consistency
 
 WeChat uses WCDB with encrypted-looking WAL index state; stock SQLite cannot
