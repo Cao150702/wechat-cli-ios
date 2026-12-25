@@ -13,7 +13,7 @@ description: 代替用户本人持续聊微信（代聊/自动回复/接管对�
 
 1. **声样**：取用户本人发出的语音 14–30 秒；优先单条连续、干净、语速正常的片段。转成 24kHz 单声道 WAV。
 2. **转录**：用本地 faster-whisper 得到 `prompt_text`（写进 600 权限文件，不要打印全文）。用 VoxCPM2 `reference_plus_continuation` / `voice_mode=high_similarity` 建音色。
-3. **生成**：VoxCPM2 合成后按字数估算目标时长（中文约 0.22–0.28 秒/字）；偏快时用 `ffmpeg atempo=0.75–0.9` 放慢，必要时加 `control_instruction`（“语速稍慢，自然一些”）。
+3. **生成**：VoxCPM2 合成后按字数估算目标时长（中文约 0.22–0.28 秒/字）；偏快时用 `ffmpeg atempo=0.75–0.9` 放慢，必要时加 `control_instruction`（“语速稍慢，自然一些”）。`wx send-voice` 的 `--duration` 用秒，内部会转成微信要求的毫秒（`mp3Time`），否则气泡会错误显示 1''。
 4. **发送**：目标聊天窗口必须在前台（文字可以后台，语音不行）。`wx send-voice <username> <wav>` 会自动转 SILK。
 5. **验证**：`wx --refresh --json messages ...`，`status 2` 才算送达；`status 1` 是“正在发送”，先等 30–60 秒并保持聊天窗口前台。**不要因为没立刻到 2 就改发文字，也不要盲目重发**（会重复气泡）。
 6. **反馈迭代**：对方说“不像/太快”时，记录问题，只调整一个变量（声样、相似度模式或语速），一轮只发一条语音，再等反馈。

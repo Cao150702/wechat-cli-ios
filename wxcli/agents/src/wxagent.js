@@ -268,4 +268,33 @@ rpc.exports = {
     }
     return work();
   },
+
+  diag() {
+    const out = {};
+    try {
+      out.center = !!ObjC.classes.MMServiceCenter.defaultCenter();
+    } catch (e) {
+      out.center = false;
+    }
+    for (const name of [
+      "CMessageMgr",
+      "AudioSender",
+      "MMMsgLogicManager",
+      "BaseUploadVoiceMgr",
+      "UploadVoiceMgr",
+      "CContactMgr",
+    ]) {
+      try {
+        out[name] = !!service(name);
+      } catch (e) {
+        out[name] = false;
+      }
+    }
+    try {
+      out.tweak = !!ObjC.classes.WeChatTweakManager;
+    } catch (e) {
+      out.tweak = false;
+    }
+    return out;
+  },
 };

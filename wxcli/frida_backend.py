@@ -248,7 +248,9 @@ class FridaBackend:
             self.device.ssh(
                 "chown mobile:mobile %s && chmod 644 %s" % (remote, remote), check=False
             )
-            return self._call("send_voice", username, remote, float(duration))
+            # WeChatTweak's `mp3Time:` argument is in milliseconds; passing
+            # seconds produces a 1'' bubble and a duration/upload mismatch.
+            return self._call("send_voice", username, remote, int(round(float(duration) * 1000)))
         finally:
             if remote:
                 self.device.ssh("rm -f %s" % remote, check=False)
