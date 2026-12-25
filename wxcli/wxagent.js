@@ -1,5 +1,5 @@
 📦
-9847 /src/wxagent.js
+12131 /src/wxagent.js
 95068 /node_modules/frida-objc-bridge/index.js
 ↻ frida-objc-bridge
 6949 /node_modules/frida-objc-bridge/lib/api.js
@@ -16,6 +16,7 @@
  * of taking the app down.
  */
 import ObjC from "frida-objc-bridge";
+let audioPlayer = null;
 function clsName(o) {
     try {
         return o.$className;
@@ -33,10 +34,44 @@ function nsString(o, key) {
         return null;
     }
 }
+function contexts() {
+    const out = [];
+    for (const method of [
+        "activeUserContext",
+        "currentContext",
+        "lastContext",
+        "rootContext",
+    ]) {
+        try {
+            const fn = ObjC.classes.MMContext[method];
+            if (!fn)
+                continue;
+            const ctx = fn();
+            if (ctx && out.indexOf(ctx) === -1)
+                out.push(ctx);
+        }
+        catch (e) {
+            /* try the next context */
+        }
+    }
+    return out;
+}
 function service(name) {
     try {
-        const center = ObjC.classes.MMServiceCenter.defaultCenter();
-        return center.getService_(ObjC.classes[name]);
+        const klass = ObjC.classes[name];
+        if (!klass)
+            return null;
+        for (const ctx of contexts()) {
+            try {
+                const found = ctx.getService_(klass);
+                if (found)
+                    return found;
+            }
+            catch (e) {
+                /* try the next context */
+            }
+        }
+        return null;
     }
     catch (e) {
         return null;
@@ -285,10 +320,11 @@ rpc.exports = {
     diag() {
         const out = {};
         try {
-            out.center = !!ObjC.classes.MMServiceCenter.defaultCenter();
+            out.loggedIn = !!ObjC.classes.MMContext.isLoggedIn();
+            out.contexts = contexts().map((c) => c.$className);
         }
         catch (e) {
-            out.center = false;
+            out.contexts = [];
         }
         for (const name of [
             "CMessageMgr",
@@ -312,6 +348,47 @@ rpc.exports = {
             out.tweak = false;
         }
         return out;
+    },
+    playAudio(path) {
+        try {
+            const err = Memory.alloc(Process.pointerSize);
+            const session = ObjC.classes.AVAudioSession.sharedInstance();
+            try {
+                const category = ObjC.classes.NSString.stringWithString_("AVAudioSessionCategoryPlayback");
+                session.setCategory_error_(category, err);
+                session.setActive_error_(1, err);
+            }
+            catch (e) {
+                /* keep going; playback may still work */
+            }
+            const url = ObjC.classes.NSURL.fileURLWithPath_(path);
+            const player = ObjC.classes.AVAudioPlayer.alloc().initWithContentsOfURL_error_(url, err);
+            if (!player)
+                return { ok: false, error: "AVAudioPlayer init failed" };
+            player.setVolume_(0.85);
+            const playing = player.play();
+            audioPlayer = player;
+            return {
+                ok: !!playing,
+                duration: player.duration(),
+                playing: !!player.isPlaying(),
+            };
+        }
+        catch (e) {
+            return { ok: false, error: String(e) };
+        }
+    },
+    stopAudio() {
+        try {
+            if (audioPlayer) {
+                audioPlayer.stop();
+                audioPlayer = null;
+            }
+            return { ok: true };
+        }
+        catch (e) {
+            return { ok: false, error: String(e) };
+        }
     },
 };
 
