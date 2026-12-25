@@ -20,6 +20,7 @@ dependencies = []
 
 [project.optional-dependencies]
 frida = ["frida>=17.0"]
+voice = ["silk-python>=0.2.9"]
 dev = ["pytest>=8"]
 
 [project.scripts]

@@ -54,7 +54,7 @@ wx send <chat> "text"                 # Frida -> MessageFunctionCallRegister (fa
 wx send <chat> "text" --via ui        # UI automation (slower, more human-like)
 wx send-image <chat> <path>
 wx send-file <chat> <path>
-wx send-voice <chat> <path.mp3> --duration N   # experimental, often not delivered
+wx send-voice <chat> <path.mp3> --duration N   # transcoded to SILK; WeChat must be foreground
 wx call <chat> [--video] [--yes]      # dry run unless --yes
 ```
 
@@ -71,8 +71,9 @@ Verified: reading chats/messages/search/contacts/groups/members/files/media,
 downloading media and voice files, sending text (persisted in DB).
 
 Partial / do not promise:
-- voice messages: the API accepts the file but does not SILK-transcode;
-  delivery usually fails.
+- voice messages: mp3/wav/aiff is transcoded to SILK v3 (needs `silk-python`
+  and `ffmpeg`), but end-to-end delivery has not been observed yet. Do not
+  promise it until the message status reaches 2+ with WeChat in the foreground.
 - image/file: the picker flow works, but uploads stalled on the current test
   network (“上传中/发送中断”). If the user reports this, say the network path
   to WeChat's media CDN is the likely cause, not the picker.

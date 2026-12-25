@@ -67,6 +67,21 @@ retry.
 > (`ssh -L 27042:127.0.0.1:27042 iphone`) with `frida_host` set to
 > `127.0.0.1:27042`. Stop it when you are done.
 
+## 3b. Voice messages (optional)
+
+`wx send-voice` transcodes mp3/wav/aiff into WeChat's SILK v3 container before
+handing it to the app. Install the encoder and an audio decoder on the host:
+
+```bash
+python3 -m pip install -e '.[voice]'   # pulls silk-python
+brew install ffmpeg                    # or any ffmpeg build on PATH
+```
+
+The generated file uses WeChat's exact header (`0x02#!SILK_V3`) and 20 ms
+frames. Delivery still requires WeChat to be running in the foreground so its
+upload services are active; a backgrounded app leaves the message at “sending”.
+Without `silk-python`, an existing `.aud` can still be sent unchanged.
+
 ## 4. CatScript (for UI automation)
 
 CatScript Lite exposes an HTTP API inside the phone:
@@ -136,7 +151,7 @@ is the primary path; UI text sending is the fallback.
 ```bash
 git clone https://github.com/Cao150702/wechat-cli-ios.git
 cd wechat-cli-ios
-python3 -m pip install -e '.[frida]'
+python3 -m pip install -e '.[frida,voice]'
 wx setup check
 wx sync
 ```

@@ -1,9 +1,9 @@
 """Frida backend: call WeChat's own in-process APIs.
 
 Text messages go through ``MessageFunctionCallRegister`` — the same internal
-send path the app uses.  Voice uses the WeChatTweak manager already loaded on
-the target device (experimental; no SILK transcoding).  The agent is attached
-for one call and detached immediately; no long-lived hook is installed.
+send path the app uses.  Voice is transcoded to WeChat's SILK v3 container and
+handed to the WeChatTweak manager.  The agent is attached for one call and
+detached immediately; no long-lived hook is installed.
 """
 
 from __future__ import annotations
@@ -12,11 +12,14 @@ import json
 import os
 import random
 import re
+import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .device import Device, DeviceError
+from .voice import VoiceError, ensure_silk
 
 
 class FridaBackendError(RuntimeError):
@@ -220,28 +223,36 @@ class FridaBackend:
         path = Path(local_file).expanduser()
         if not path.is_file():
             raise FridaBackendError("file not found: %s" % path)
-        if duration is None:
-            duration = self._probe_duration(path)
-        self._rate_limit()
-        store_paths = None
-        if self.store is not None:
-            try:
-                store_paths = self.store.get_paths()
-            except Exception:
-                store_paths = None
-        if store_paths is None:
-            store_paths = self.device.discover()
-        remote_dir = store_paths.user_dir + "/tmp"
-        self.device.ssh("mkdir -p %s" % remote_dir, check=False)
-        remote = "%s/wxcli_%d%s" % (remote_dir, int(time.time() * 1000), path.suffix or ".mp3")
-        self.device.push(str(path), remote)
-        self.device.ssh(
-            "chown mobile:mobile %s && chmod 644 %s" % (remote, remote), check=False
-        )
+        workdir = Path(tempfile.mkdtemp(prefix="wxcli-voice-"))
+        remote = None
         try:
+            try:
+                silk_path, silk_seconds = ensure_silk(path, workdir)
+            except VoiceError as exc:
+                raise FridaBackendError(str(exc)) from exc
+            if duration is None:
+                duration = silk_seconds or self._probe_duration(path)
+            self._rate_limit()
+            store_paths = None
+            if self.store is not None:
+                try:
+                    store_paths = self.store.get_paths()
+                except Exception:
+                    store_paths = None
+            if store_paths is None:
+                store_paths = self.device.discover()
+            remote_dir = store_paths.user_dir + "/tmp"
+            self.device.ssh("mkdir -p %s" % remote_dir, check=False)
+            remote = "%s/wxcli_%d.aud" % (remote_dir, int(time.time() * 1000))
+            self.device.push(str(silk_path), remote)
+            self.device.ssh(
+                "chown mobile:mobile %s && chmod 644 %s" % (remote, remote), check=False
+            )
             return self._call("send_voice", username, remote, float(duration))
         finally:
-            self.device.ssh("rm -f %s" % remote, check=False)
+            if remote:
+                self.device.ssh("rm -f %s" % remote, check=False)
+            shutil.rmtree(workdir, ignore_errors=True)
 
     @staticmethod
     def _probe_duration(path: Path) -> float:

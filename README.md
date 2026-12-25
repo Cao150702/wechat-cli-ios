@@ -43,13 +43,17 @@ is not.
   read the accessibility tree and inject touches works; `wxcli/ui_backend.py`
   is the only file that knows CatScript's API.
 - WeChat installed and logged in. Tested with **WeChat 8.0.81**.
+- For voice messages: `ffmpeg` on the host plus the optional `silk-python`
+  encoder (`pip install -e '.[voice]'`). `wx` transcodes mp3/wav/aiff into
+  WeChat's SILK v3 container; without these it can only send an existing
+  `.aud`.
 
 ## Install
 
 ```bash
 git clone https://github.com/Cao150702/wechat-cli-ios.git
 cd wechat-cli-ios
-python3 -m pip install -e '.[frida]'
+python3 -m pip install -e '.[frida,voice]'
 wx status
 ```
 
@@ -125,7 +129,7 @@ wx send 某群 "hello" --via ui       # drive the UI instead of Frida
 wx send-image 张三 ~/Pictures/a.jpg
 wx send-image 张三 ~/a.pdf --as-file
 wx send-file 张三 ~/report.pdf
-wx send-voice 张三 ~/note.mp3 --duration 3
+wx send-voice 张三 ~/note.mp3 --duration 3   # transcoded to SILK; keep WeChat foreground
 wx call 张三 --video                 # dry run: checks the call menu
 wx call 张三 --video --yes           # actually place the call
 ```
@@ -150,7 +154,7 @@ wx caps                       # the verified/unverified matrix
 | Read contacts / groups / members | **verified** (33,867 contacts indexed) |
 | Read file & media index, download voice/files | **verified** |
 | Send text | **verified delivered** (persisted in WeChat DB) |
-| Send voice message | **partial** — API accepts; file is not SILK-transcoded |
+| Send voice message | **partial** — SILK v3 transcoding implemented; upload still needs WeChat in the foreground |
 | Send image / file | **UI flow verified**, upload stalled in the test network |
 | Voice / video call | **gating verified**, call not placed end-to-end |
 | Moments | not implemented |

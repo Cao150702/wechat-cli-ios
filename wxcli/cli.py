@@ -734,7 +734,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--via", choices=["cli", "ui"], default="cli")
     sp.set_defaults(func=cmd_send)
 
-    sp = sub.add_parser("send-voice", help="send a voice message (experimental: mp3 is not transcoded to SILK)")
+    sp = sub.add_parser("send-voice", help="send a voice message (mp3/wav/aiff is transcoded to SILK)")
     sp.add_argument("chat")
     sp.add_argument("file")
     sp.add_argument("--duration", type=float)

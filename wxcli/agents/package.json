@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Frida agent bundled with wechat-cli-ios",
   "scripts": {
-    "build": "frida-compile src/wxagent.js -o ../wxagent.js && python3 strip_path.py"
+    "build": "frida-compile -S src/wxagent.js -o ../wxagent.js"
   },
   "devDependencies": {
     "@types/frida-gum": "^19.15.0",
